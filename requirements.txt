@@ -1,0 +1,146 @@
+import os
+import re
+import ipaddress
+from urllib.parse import urlparse
+import telebot
+from telebot import types
+
+# يُفضّل قراءة التوكن من متغير البيئة BOT_TOKEN بدلاً من كتابته مباشرة داخل الكود
+BOT_TOKEN = os.getenv("BOT_TOKEN", "ضع_توكن_البوت_هنا")
+
+bot = telebot.TeleBot(BOT_TOKEN)
+
+DISCLAIMER = (
+    "⚠️ *تنويه مهم:* هذا البوت مخصص للأغراض التعليمية والدفاعية "
+    "واختبار الأمان ضمن نطاق مصرّح به فقط. يُمنع استخدامه في أي نشاط غير قانوني."
+)
+
+
+def main_menu() -> types.ReplyKeyboardMarkup:
+    markup = types.ReplyKeyboardMarkup(resize_keyboard=True)
+    markup.row("/start", "/help")
+    markup.row("/ip", "/site")
+    markup.row("/url", "/tip")
+    return markup
+
+
+@bot.message_handler(commands=["start"])
+def handle_start(message: types.Message):
+    text = (
+        "🛡️ *أهلاً بك في أبومحمد البحر HACKER BOT*\n\n"
+        "بوت عربي للأمن السيبراني والحماية الرقمية وتقديم أدوات فحص "
+        "وتوعية ضمن إطار مصرّح به.\n\n"
+        "اختر أمراً من القائمة أو اكتب `/help` لعرض التفاصيل.\n\n"
+        f"{DISCLAIMER}"
+    )
+    bot.send_message(message.chat.id, text, parse_mode="Markdown", reply_markup=main_menu())
+
+
+@bot.message_handler(commands=["help"])
+def handle_help(message: types.Message):
+    text = (
+        "📌 *قائمة الأوامر المتاحة:*\n\n"
+        "• `/ip 8.8.8.8` — التحقق من صحة عنوان IP وعرض معلوماته الأساسية.\n"
+        "• `/site example.com` — فحص مبدئي للموقع وحالة الاتصال به.\n"
+        "• `/url https://example.com` — فحص أولي لبنية الرابط ومؤشرات الحذر.\n"
+        "• `/tip` — الحصول على نصيحة عملية في الحماية الرقمية.\n\n"
+        f"{DISCLAIMER}"
+    )
+    bot.send_message(message.chat.id, text, parse_mode="Markdown")
+
+
+@bot.message_handler(commands=["ip"])
+def handle_ip(message: types.Message):
+    parts = message.text.split(maxsplit=1)
+    if len(parts) < 2 or not parts[1].strip():
+        bot.reply_to(message, "مثال الاستخدام:\n`/ip 1.1.1.1`", parse_mode="Markdown")
+        return
+
+    raw_ip = parts[1].strip()
+    try:
+        ip_obj = ipaddress.ip_address(raw_ip)
+        ip_version = "IPv4" if ip_obj.version == 4 else "IPv6"
+        scope = "خاص/داخلي (Private)" if ip_obj.is_private else "عام (Public)"
+        reply = (
+            f"🔍 *نتيجة فحص العنوان:* `{raw_ip}`\n"
+            f"• النوع: {ip_version}\n"
+            f"• النطاق: {scope}\n"
+            "• ملاحظة: يمكن ربط هذا الأمر بواجهة استعلام خارجية لإظهار الدولة ومزوّد الشبكة."
+        )
+        bot.reply_to(message, reply, parse_mode="Markdown")
+    except ValueError:
+        bot.reply_to(message, "❌ العنوان المدخل ليس عنوان IP صالحاً.")
+
+
+@bot.message_handler(commands=["site"])
+def handle_site(message: types.Message):
+    parts = message.text.split(maxsplit=1)
+    if len(parts) < 2 or not parts[1].strip():
+        bot.reply_to(message, "مثال الاستخدام:\n`/site example.com`", parse_mode="Markdown")
+        return
+
+    target = parts[1].strip()
+    if not target.startswith(("http://", "https://")):
+        target = "https://" + target
+
+    parsed = urlparse(target)
+    if not parsed.netloc:
+        bot.reply_to(message, "❌ يرجى إدخال اسم نطاق أو رابط صحيح.")
+        return
+
+    uses_https = "نعم (HTTPS)" if parsed.scheme == "https" else "لا (HTTP غير مشفّر)"
+    reply = (
+        f"🌐 *تحليل مبدئي للموقع:* `{parsed.netloc}`\n"
+        f"• البروتوكول: {uses_https}\n"
+        f"• المسار: `{parsed.path or '/'}`\n"
+        "• تنويه: الفحص يتم ضمن حدود مصرح بها فقط."
+    )
+    bot.reply_to(message, reply, parse_mode="Markdown")
+
+
+@bot.message_handler(commands=["url"])
+def handle_url(message: types.Message):
+    parts = message.text.split(maxsplit=1)
+    if len(parts) < 2 or not parts[1].strip():
+        bot.reply_to(message, "مثال الاستخدام:\n`/url https://example.com`", parse_mode="Markdown")
+        return
+
+    url = parts[1].strip()
+    parsed = urlparse(url)
+
+    if not parsed.scheme or not parsed.netloc:
+        bot.reply_to(message, "❌ صيغة الرابط غير مكتملة. تأكد من وجود `http://` أو `https://`.")
+        return
+
+    notes = []
+    if parsed.scheme != "https":
+        notes.append("الرابط لا يستخدم HTTPS.")
+    if re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", parsed.hostname or ""):
+        notes.append("الرابط يستخدم عنوان IP مباشراً بدلاً من اسم نطاق.")
+    if "@" in url:
+        notes.append("يحتوي الرابط على رمز `@` الذي قد يُستخدم للتمويه.")
+
+    status_text = "\n".join(f"• {n}" for n in notes) if notes else "• لا توجد مؤشرات أولية واضحة في بنية الرابط."
+
+    reply = (
+        f"🔗 *فحص بنية الرابط:*\n"
+        f"• النطاق: `{parsed.netloc}`\n"
+        f"{status_text}"
+    )
+    bot.reply_to(message, reply, parse_mode="Markdown")
+
+
+@bot.message_handler(commands=["tip"])
+def handle_tip(message: types.Message):
+    tips = [
+        "فعّل المصادقة الثنائية (2FA) على حساباتك الأساسية ولا تعتمد على كلمة مرور واحدة في أكثر من موقع.",
+        "لا ترفع مفاتيح الـ API أو التوكنات السرية داخل مستودعات GitHub العامة حتى لو كانت مشاريع تجريبية.",
+        "تحقّق دائماً من اسم النطاق بدقة قبل إدخال بيانات الدخول لتجنّب صفحات التصيّد الاحتيالي."
+    ]
+    tip_index = (message.message_id or 0) % len(tips)
+    bot.reply_to(message, f"💡 *نصيحة أمنية:*\n{tips[tip_index]}", parse_mode="Markdown")
+
+
+if __name__ == "__main__":
+    print("Bot is running...")
+    bot.infinity_polling(skip_pending=True)
