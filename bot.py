@@ -37,3 +37,32 @@ def callbacks(call):
     bot.send_message(call.message.chat.id, messages.get(call.data, "اختر خدمة من القائمة."))
 
 bot.infinity_polling()
+@bot.message_handler(commands=["start"])
+def start(message):
+    keyboard = InlineKeyboardMarkup(row_width=2)
+    keyboard.add(
+        InlineKeyboardButton("🔍 فحص المواقع", callback_data="sites"),
+        InlineKeyboardButton("🌐 تحليل IP", callback_data="ip"),
+        InlineKeyboardButton("🛡️ كشف الروابط", callback_data="links"),
+        InlineKeyboardButton("🔐 حماية الحسابات", callback_data="security"),
+    )
+    bot.send_message(
+        message.chat.id,
+        "أهلاً بك! اختر الخدمة المطلوبة:",
+        reply_markup=keyboard,
+    )
+
+@bot.callback_query_handler(func=lambda call: True)
+def handle_callback(call):
+    responses = {
+        "sites": "أرسل رابط الموقع لفحصه.",
+        "ip": "أرسل عنوان IP لتحليله.",
+        "links": "أرسل الرابط للتحقق منه.",
+        "security": "نصائح وإرشادات حماية الحسابات.",
+    }
+    bot.answer_callback_query(call.id)
+    bot.send_message(call.message.chat.id, responses.get(call.data, "خيار غير معروف."))
+
+if __name__ == "__main__":
+    bot.infinity_polling(skip_pending=True)
+
